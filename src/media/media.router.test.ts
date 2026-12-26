@@ -159,6 +159,137 @@ describe("GET /media", () => {
     expect(res.status).toBe(400);
     expect(res.body).toHaveProperty("errors.page");
   });
+
+  it("returns an empty list when sorting by rating", async () => {
+    const res = await agent.get("/media?sort=rating");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      items: [],
+      totalItems: 0,
+      totalPages: 0,
+    });
+  });
+
+  it("sorts rated items from 5 to 1 and puts unrated items last", async () => {
+    await agent.post("/media").send({
+      title: "Rated five",
+      type: "book",
+      status: "completed",
+      rating: 5,
+    });
+    await agent.post("/media").send({
+      title: "Older three",
+      type: "movie",
+      status: "completed",
+      rating: 3,
+    });
+    await agent.post("/media").send({
+      title: "Newer three",
+      type: "series",
+      status: "completed",
+      rating: 3,
+    });
+    await agent.post("/media").send({
+      title: "Completed unrated",
+      type: "game",
+      status: "completed",
+    });
+    await agent.post("/media").send({ title: "Planned", type: "book" });
+
+    const res = await agent.get("/media?sort=rating");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      items: [
+        { title: "Rated five", rating: 5 },
+        { title: "Newer three", rating: 3 },
+        { title: "Older three", rating: 3 },
+        { title: "Planned", rating: null },
+        { title: "Completed unrated", rating: null },
+      ],
+    });
+  });
+
+  it("keeps newest-first order when sort is omitted", async () => {
+    await agent.post("/media").send({
+      title: "Older rated",
+      type: "book",
+      status: "completed",
+      rating: 5,
+    });
+    await agent.post("/media").send({ title: "Newer planned", type: "game" });
+
+    const res = await agent.get("/media");
+
+    expect(res.body).toMatchObject({
+      items: [{ title: "Newer planned" }, { title: "Older rated" }],
+    });
+  });
+
+  it("sorts by rating after filtering by status", async () => {
+    await agent.post("/media").send({
+      title: "Completed three",
+      type: "book",
+      status: "completed",
+      rating: 3,
+    });
+    await agent.post("/media").send({
+      title: "Completed five",
+      type: "movie",
+      status: "completed",
+      rating: 5,
+    });
+    await agent
+      .post("/media")
+      .send({ title: "Planned", type: "game", status: "planned" });
+
+    const res = await agent.get("/media?sort=rating&status=completed");
+
+    expect(res.body).toMatchObject({
+      items: [{ title: "Completed five" }, { title: "Completed three" }],
+      totalItems: 2,
+    });
+  });
+
+  it("returns the requested page of a rating-sorted list", async () => {
+    await agent.post("/media").send({
+      title: "Five",
+      type: "book",
+      status: "completed",
+      rating: 5,
+    });
+    await agent.post("/media").send({
+      title: "Four",
+      type: "movie",
+      status: "completed",
+      rating: 4,
+    });
+    await agent.post("/media").send({
+      title: "Three",
+      type: "series",
+      status: "completed",
+      rating: 3,
+    });
+    await agent.post("/media").send({ title: "Unrated", type: "game" });
+
+    const res = await agent.get("/media?sort=rating&page=2&perPage=2");
+
+    expect(res.body).toMatchObject({
+      items: [{ title: "Three" }, { title: "Unrated" }],
+      page: 2,
+      perPage: 2,
+      totalItems: 4,
+      totalPages: 2,
+    });
+  });
+
+  it("rejects an invalid sort value", async () => {
+    const res = await agent.get("/media?sort=title");
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("errors.sort");
+  });
 });
 
 describe("another user's items", () => {
@@ -200,6 +331,22 @@ describe("another user's items", () => {
     await agent.post("/media").send({ title: "Dune", type: "book" });
 
     const res = await agent.get("/media");
+
+    expect(res.body).toMatchObject({
+      items: [{ title: "Dune" }],
+      totalItems: 1,
+    });
+  });
+
+  it("lists only the user's own items when sorting by rating", async () => {
+    await agent.post("/media").send({
+      title: "Dune",
+      type: "book",
+      status: "completed",
+      rating: 4,
+    });
+
+    const res = await agent.get("/media?sort=rating");
 
     expect(res.body).toMatchObject({
       items: [{ title: "Dune" }],
