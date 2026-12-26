@@ -27,6 +27,7 @@ export type MediaItem = Prisma.MediaItemGetPayload<{
 }>;
 
 type ListParams = {
+  type?: ListMediaQuery["type"];
   status?: MediaStatusValue;
   sort?: ListMediaQuery["sort"];
   page: number;
@@ -53,9 +54,9 @@ type MediaPage = {
 
 export async function list(
   userId: number,
-  { status, sort, page, perPage }: ListParams,
+  { type, status, sort, page, perPage }: ListParams,
 ): Promise<MediaPage> {
-  const where = { userId, status };
+  const where = { userId, type, status };
   const [items, totalItems] = await Promise.all([
     prisma.mediaItem.findMany({
       where,

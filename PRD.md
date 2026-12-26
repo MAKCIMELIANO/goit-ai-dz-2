@@ -18,6 +18,7 @@ items.
 - Register, log in, log out, and read the current user.
 - Create, list, read, update, and delete media items.
 - Filter the list by status.
+- Filter the list by type.
 - Paginate the list.
 
 Each item has a title, a type, a status, an optional rating, and a

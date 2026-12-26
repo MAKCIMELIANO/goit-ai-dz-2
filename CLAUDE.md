@@ -63,10 +63,11 @@ npm run format:check
 - Leaving `completed` clears `rating` and `completedAt`.
 - `listMediaQuerySchema` strips unknown query keys. It does not reject
   them.
-- `GET /media` filters by `status`, paginates, and accepts `sort=rating`.
-  Default order is newest `createdAt`, then newest `id`. With
-  `sort=rating`, rated items come first from 5 to 1, unrated items last,
-  and ties keep the default order. Any other `sort` value returns 400.
+- `GET /media` filters by `type` and `status`, paginates, and accepts
+  `sort=rating`. Default order is newest `createdAt`, then newest `id`.
+  With `sort=rating`, rated items come first from 5 to 1, unrated items
+  last, and ties keep the default order. Any other `sort` value returns 400. Any `type` other than `book`, `movie`, `series`, or `game`
+  returns 400.
 - Official `npm run lint` and `npm run format:check` currently fail on
   files under `.agents/`. Project source under `src/` and `prisma/` is
   clean for those tools.

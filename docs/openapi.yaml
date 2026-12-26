@@ -156,15 +156,25 @@ paths:
         rating 1. Items without a rating come last. Items with the same
         rating, and items without a rating, keep the default order.
 
-        The server filters by `status` first, then sorts, then returns
-        the requested page. `totalItems` and `totalPages` count the
-        matching items.
+        The server filters by `type` and `status` first, then sorts,
+        then returns the requested page. `totalItems` and `totalPages`
+        count the matching items.
 
         Unknown query keys are ignored.
       operationId: listMedia
       security:
         - sessionCookie: []
       parameters:
+        - name: type
+          in: query
+          required: false
+          description: |
+            Keep only items with this type. Allowed values are `book`,
+            `movie`, `series`, and `game`. Any other value, an empty
+            value, a different case, leading or trailing spaces, or
+            more than one `type` in the same request returns `400`.
+          schema:
+            $ref: "#/components/schemas/MediaType"
         - name: status
           in: query
           required: false
