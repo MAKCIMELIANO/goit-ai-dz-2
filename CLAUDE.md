@@ -82,3 +82,5 @@ npm run format:check
   choosing, starting, or finishing a task.
 - `specs/`: feature specs. Read the matching spec before planning or
   implementing a feature.
+- `docs/openapi.yaml`: OpenAPI description of the current API. Update it
+  when an endpoint changes.

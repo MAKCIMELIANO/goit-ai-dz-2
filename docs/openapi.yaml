@@ -1,0 +1,542 @@
+openapi: 3.0.3
+info:
+  title: Mediateka API
+  version: 1.0.0
+  description: |
+    Local REST API for a personal list of books, movies, series, and games.
+
+    Each user has a private list. Users do not see each other's items.
+
+    ## Demo user
+
+    Email: `demo@example.com`
+
+    Password: `password123`
+
+    To try a protected endpoint from this page:
+
+    1. Open `POST /auth/login`.
+    2. Click **Try it out**.
+    3. Send the demo email and password.
+    4. After a successful login, later requests from this page send the
+       session cookie.
+
+    `POST /auth/logout` clears the session. A later protected request
+    then returns `401`.
+servers:
+  - url: http://localhost:3000
+    description: Local server
+tags:
+  - name: Auth
+    description: Register, log in, log out, and read the current user.
+  - name: Media
+    description: Create, list, read, update, and delete media items.
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a user
+      description: |
+        Creates a user, starts a session, and sets the `session` cookie.
+
+        The password must be at least 8 characters. The email is stored
+        in lowercase.
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              email: user@example.com
+              password: password123
+      responses:
+        "201":
+          description: The user was created and logged in.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          description: The email is already taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                message: Email is already taken
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      description: |
+        Checks the email and password, starts a session, and sets the
+        `session` cookie.
+
+        Demo user: `demo@example.com` / `password123`.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: demo@example.com
+              password: password123
+      responses:
+        "200":
+          description: The user is logged in.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: The email or password is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                message: Invalid email or password
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out
+      description: |
+        Deletes the current session if one exists and clears the
+        `session` cookie. The response has no body.
+
+        After logout, a protected request from this page returns `401`.
+      operationId: logout
+      responses:
+        "204":
+          description: The session cookie was cleared.
+        "400":
+          $ref: "#/components/responses/ValidationError"
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Read the current user
+      description: Returns the logged-in user. A session cookie is required.
+      operationId: getCurrentUser
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The current user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /media:
+    get:
+      tags: [Media]
+      summary: List media items
+      description: |
+        Returns the current user's media items.
+
+        Without `sort`, items are ordered by newest `createdAt`, then
+        newest `id`.
+
+        With `sort=rating`, rated items come first from rating 5 down to
+        rating 1. Items without a rating come last. Items with the same
+        rating, and items without a rating, keep the default order.
+
+        The server filters by `status` first, then sorts, then returns
+        the requested page. `totalItems` and `totalPages` count the
+        matching items.
+
+        Unknown query keys are ignored.
+      operationId: listMedia
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Keep only items with this status.
+          schema:
+            $ref: "#/components/schemas/MediaStatus"
+        - name: sort
+          in: query
+          required: false
+          description: |
+            Sort order. The only allowed value is `rating`. Any other
+            value returns `400`.
+          schema:
+            type: string
+            enum: [rating]
+        - name: page
+          in: query
+          required: false
+          description: Page number, starting at 1. Default is 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: perPage
+          in: query
+          required: false
+          description: Page size from 1 to 100. Default is 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: A page of the current user's items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaPage"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Media]
+      summary: Create a media item
+      description: |
+        Creates an item for the current user.
+
+        If `status` is omitted, the item gets `planned`.
+
+        A rating from 1 to 5 is allowed only when status is `completed`.
+        A completed item may have no rating.
+
+        The client does not send `completedAt`. The server sets it when
+        the item is completed.
+      operationId: createMedia
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMediaRequest"
+            example:
+              title: Dune
+              type: book
+      responses:
+        "201":
+          description: The item was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaItem"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /media/{id}:
+    get:
+      tags: [Media]
+      summary: Read a media item
+      description: |
+        Returns one item that belongs to the current user.
+
+        A missing item and another user's item both return `404`.
+      operationId: getMedia
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: The media item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaItem"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/MediaNotFound"
+    patch:
+      tags: [Media]
+      summary: Update a media item
+      description: |
+        Updates one item that belongs to the current user. At least one
+        field is required.
+
+        A rating from 1 to 5 is allowed only when status is `completed`.
+        A completed item may keep `rating: null`.
+
+        The client does not send `completedAt`. The server sets it when
+        the item becomes completed.
+
+        If an item leaves `completed`, the server clears `rating` and
+        `completedAt`.
+
+        A missing item and another user's item both return `404`.
+      operationId: updateMedia
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMediaRequest"
+            example:
+              status: completed
+              rating: 5
+      responses:
+        "200":
+          description: The updated media item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaItem"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/MediaNotFound"
+    delete:
+      tags: [Media]
+      summary: Delete a media item
+      description: |
+        Deletes one item that belongs to the current user. The response
+        has no body.
+
+        A missing item and another user's item both return `404`.
+      operationId: deleteMedia
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "204":
+          description: The item was deleted.
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/MediaNotFound"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: |
+        Session cookie set by `POST /auth/register` or `POST /auth/login`.
+        The browser sends this cookie automatically after login from this
+        page. Swagger UI cannot set an `httpOnly` cookie by hand.
+  parameters:
+    MediaId:
+      name: id
+      in: path
+      required: true
+      description: Media item id. Must be an integer from 1 to 2147483647.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+  headers:
+    SessionCookie:
+      description: Session cookie named `session`.
+      schema:
+        type: string
+  responses:
+    ValidationError:
+      description: |
+        The body, query, or params are invalid, or the JSON body is
+        malformed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ValidationError"
+    Unauthorized:
+      description: The session is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorMessage"
+          example:
+            message: Unauthorized
+    MediaNotFound:
+      description: The item does not exist or belongs to another user.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorMessage"
+          example:
+            message: Media item not found
+  schemas:
+    User:
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: integer
+          example: 1
+        email:
+          type: string
+          format: email
+          example: demo@example.com
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+    MediaType:
+      type: string
+      enum: [book, movie, series, game]
+    MediaStatus:
+      type: string
+      enum: [planned, in_progress, completed]
+    Rating:
+      type: integer
+      minimum: 1
+      maximum: 5
+      nullable: true
+      description: |
+        Integer from 1 to 5. Allowed only when status is `completed`.
+        A completed item may have `null`.
+    MediaItem:
+      type: object
+      required:
+        - id
+        - title
+        - type
+        - status
+        - rating
+        - completedAt
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          $ref: "#/components/schemas/MediaType"
+        status:
+          $ref: "#/components/schemas/MediaStatus"
+        rating:
+          $ref: "#/components/schemas/Rating"
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set by the server. The client does not send this field.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MediaPage:
+      type: object
+      required: [items, page, perPage, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaItem"
+        page:
+          type: integer
+        perPage:
+          type: integer
+        totalItems:
+          type: integer
+        totalPages:
+          type: integer
+    CreateMediaRequest:
+      type: object
+      additionalProperties: false
+      required: [title, type]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          $ref: "#/components/schemas/MediaType"
+        status:
+          $ref: "#/components/schemas/MediaStatus"
+          default: planned
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Allowed only when status is `completed`.
+    UpdateMediaRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          $ref: "#/components/schemas/MediaType"
+        status:
+          $ref: "#/components/schemas/MediaStatus"
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Allowed only when status is `completed`.
+    ErrorMessage:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    ValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
