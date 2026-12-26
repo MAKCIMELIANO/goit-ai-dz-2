@@ -76,3 +76,7 @@ npm run format:check
 - `PRD.md`: product purpose, audience, current functions, business
   rules, and open questions. Read it before changing product behavior,
   adding or changing an endpoint, or writing a feature spec.
+- `ROADMAP.md`: prioritized tasks and their status. Read it before
+  choosing, starting, or finishing a task.
+- `specs/`: feature specs. Read the matching spec before planning or
+  implementing a feature.
